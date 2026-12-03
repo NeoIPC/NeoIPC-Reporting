@@ -15,6 +15,12 @@ product's own changelog, and here only as the pin that carries it.
 
 ## [Unreleased]
 
+### Added
+
+- The image installs `pdflscape`, which the Surveillance-Toolkit's reports load from their next release
+  on to set their widest infectious-agent table on a landscape page. Without it, a PDF render of those
+  reports fails, since the image installs no TeX package at render time.
+
 ### Changed
 
 - The image runs Quarto 1.11.9 in place of 1.10.18; both bundle Pandoc 3.10. Three of the changes in

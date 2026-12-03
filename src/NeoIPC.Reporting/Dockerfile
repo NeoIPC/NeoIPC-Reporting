@@ -377,7 +377,7 @@ RUN tar xf /tmp/TinyTeX.tar.xz -C $HOME && \
     packages='anyfontsize babel babel-english babel-estonian babel-german \
         babel-greek babel-italian babel-spanish babel-turkish caption \
         colorprofiles colortbl fontawesome5 footnotehyper koma-script latex-lab \
-        luamml luatexbase microtype multirow parskip pdfcol pdfmanagement placeins \
+        luamml luatexbase microtype multirow parskip pdfcol pdflscape pdfmanagement placeins \
         selnolig tagpdf tcolorbox tikzfill upquote wrapfig \
         xurl' && \
     "$tlmgr" option repository https://texlive.info/tlnet-archive/${TINYTEX_TLNET_SNAPSHOT}/tlnet && \
