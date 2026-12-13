@@ -221,8 +221,6 @@ public static class Authorities
     public static class M
     {
         public const string Neoipc = "M_NeoIPC";
-        public const string NeoipcNeodecoExport = "M_NeoIPC_NeoDeco_Export";
-        public const string NeoipcUnitReport = "M_NeoIPC_Unit_Report";
         public const string Androidsettingsapp = "M_androidsettingsapp";
         public const string DhisWebAggregateDataEntry = "M_dhis-web-aggregate-data-entry";
         public const string DhisWebAppManagement = "M_dhis-web-app-management";
@@ -258,6 +256,5 @@ public static class Authorities
         public const string DhisWebUser = "M_dhis-web-user";
         public const string DhisWebUserProfile = "M_dhis-web-user-profile";
         public const string DhisWebVisualizer = "M_dhis-web-visualizer";
-        public const string Neoipcapp = "M_neoipcapp";
     }
 }
