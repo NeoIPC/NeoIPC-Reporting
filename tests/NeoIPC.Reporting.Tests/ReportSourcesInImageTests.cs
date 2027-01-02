@@ -9,7 +9,8 @@ namespace NeoIPC.Reporting.Tests;
 /// report can tell the release it comes from: <c>VERSION</c> names the last one,
 /// and <c>CHANGELOG.md</c> says whether anything has changed since. From
 /// <c>common/list-names.&lt;language&gt;.yaml</c> it takes the names of the
-/// antibiotics and the infectious agents in its language.
+/// antibiotics and the infectious agents in its language, and from a cascade of
+/// files at the top of <c>reports/</c> the strings that it shares with the others.
 /// </summary>
 /// <remarks>
 /// Runs the image <see cref="SmokeTestImage"/> resolves, as
@@ -63,6 +64,42 @@ public class ReportSourcesInImageTests
 
         Assert.That(headings, Has.Some.StartsWith($"## [{version}] - "),
             "the changelog describes the release that VERSION names");
+    }
+
+    // A report reads its strings through a cascade of files and stops where an
+    // English one is missing. The reports' own function walks the cascade here,
+    // so that a file it gains needs no list in this test to be looked for.
+    [Test]
+    public async Task TheReportsInTheImage_FindEveryFileThatTheirStringsComeFrom()
+    {
+        const string script = """
+            for (file in Sys.glob('/toolkit/reports/*/content/_sR.yaml')) {
+              setwd(dirname(dirname(file)))
+              report <- basename(getwd())
+              source('../common/helpers.R')
+              strings <- function(locale) {
+                localeObj <<- parse_locales(locale)[[1]]
+                get_string_resources(localeObj)
+              }
+              english <- strings('en')
+              cat(report, 'en', length(english), '\n')
+              pattern <- paste0('^', report, '[.]([^.]+)[.]qmd$')
+              for (language in sub(pattern, '\\1', list.files(pattern = pattern)))
+                cat(report, language, if (identical(strings(language), english)) 'English' else 'translated', '\n')
+            }
+            """;
+        // R's yaml reads a file in the encoding of the locale, which only a render sets.
+        var read = (await Run("env", "LC_ALL=C.UTF-8", "Rscript", "--vanilla", "-e", script))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read, Has.Some.StartsWith("Reference-Report en ").And.Some.StartsWith("Partner-Report en ")
+                .And.Some.StartsWith("Validation-Report en "), "the reports that the service renders");
+            Assert.That(read, Has.Some.EqualTo("Reference-Report de translated"));
+            Assert.That(read, Has.None.EndsWith(" 0").And.None.EndsWith(" English"),
+                "every report has strings, and other ones in each language that it has a source in");
+        });
     }
 
     // The image's build writes the files, which the toolkit's repository does

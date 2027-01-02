@@ -13,6 +13,9 @@ namespace NeoIPC.Reporting.Tests;
 /// since tlmgr cannot install it at run time. The missing hyphenation patterns of
 /// a language stop it as well, after LuaLaTeX has written the PDF, so the test
 /// renders with Quarto rather than looking for files or running LuaLaTeX alone.
+/// The document declares the archival standard that the reports declare, since
+/// babel takes another way to a document's language then, which an error of its
+/// own can end for one script alone.
 /// Runs the image <see cref="SmokeTestImage"/> resolves, as
 /// <see cref="ImageFontTests"/> does.
 /// </remarks>
@@ -62,7 +65,7 @@ public class PdfLanguagesInImageTests
         foreach (var language in languages)
         {
             var render = await _container.ExecAsync(["sh", "-c",
-                $"mkdir -p /tmp/languages && cd /tmp/languages && printf -- '---\\nlang: {language}\\n---\\n\\nText.\\n' > {language}.qmd"
+                $"mkdir -p /tmp/languages && cd /tmp/languages && printf -- '---\\nlang: {language}\\npdf-standard: a-4\\n---\\n\\nText.\\n' > {language}.qmd"
                 + $" && quarto render {language}.qmd --to pdf -M pdf-engine:lualatex && test -s {language}.pdf"]);
             if (render.ExitCode != 0)
                 failures.Add($"{language}: {render.Stdout}{render.Stderr}");

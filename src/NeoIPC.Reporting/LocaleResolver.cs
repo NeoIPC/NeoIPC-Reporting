@@ -60,9 +60,10 @@ public static class LocaleResolver
     /// (<c>en</c> → <c>en_GB</c>, <c>de</c> → <c>de_DE</c>, …) and the default a
     /// bare-language tag resolves to.
     /// </summary>
-    // Keep in sync with the `locale-gen` list in src/NeoIPC.Reporting/Dockerfile:
-    // an entry here without a matching generated locale would let LcAll name a
-    // locale the OS cannot load, crashing lualatex/tlmgr. Adding a SECOND
+    // The same locales as the `locale-gen` list in src/NeoIPC.Reporting/Dockerfile,
+    // to which a unit test holds this one: an entry here without a matching
+    // generated locale would let LcAll name a locale the OS cannot load, crashing
+    // lualatex/tlmgr. Adding a SECOND
     // territory for a language (e.g. en_US alongside en_GB, or fr_CH alongside
     // fr_FR for Swiss vs French number/date formatting) is a larger, cross-
     // cutting change — it also needs po4a to emit that locale's content and
@@ -70,13 +71,19 @@ public static class LocaleResolver
     private static readonly Dictionary<string, string> DefaultTerritories =
         new(StringComparer.OrdinalIgnoreCase)
         {
+            ["af"] = "ZA",
             ["de"] = "DE",
             ["el"] = "GR",
             ["en"] = "GB",
             ["es"] = "ES",
             ["et"] = "EE",
+            ["fr"] = "FR",
             ["it"] = "IT",
+            ["lt"] = "LT",
+            ["nl"] = "NL",
+            ["sv"] = "SE",
             ["tr"] = "TR",
+            ["uk"] = "UA",
         };
 
     public enum Status

@@ -192,19 +192,19 @@ public class LocaleResolverTests
     public void Resolve_ServedLanguageWithoutGeneratedLocale_Refuses()
     {
         // A language the report has content for but the container generates no
-        // OS locale for (absent from DefaultTerritories, e.g. fr/af/ne) must be
-        // refused rather than resolved to an ungenerated fr_FR.UTF-8 that would
+        // OS locale for (absent from DefaultTerritories, such as ne) must be
+        // refused rather than resolved to an ungenerated ne_NP.UTF-8 that would
         // crash lualatex — a distinct branch from territory-mismatch and from
         // plain not-supported.
-        var supported = new[] { "en", "de", "fr" };
+        var supported = new[] { "en", "de", "ne" };
 
         var explicitResult = LocaleResolver.Resolve(
-            explicitLocale: "fr",
+            explicitLocale: "ne",
             acceptLanguageHeaders: Accept("en"),
             supportedLanguages: supported);
         var acceptResult = LocaleResolver.Resolve(
             explicitLocale: null,
-            acceptLanguageHeaders: Accept("fr"),
+            acceptLanguageHeaders: Accept("ne"),
             supportedLanguages: supported);
 
         Assert.Multiple(() =>
@@ -229,5 +229,52 @@ public class LocaleResolverTests
             Assert.That(result.Status, Is.EqualTo(LocaleResolver.Status.Resolved));
             Assert.That(result.Locale!.LcAll, Is.EqualTo("en_GB.UTF-8"));
         });
+    }
+
+    [Test]
+    public void Resolve_ServesExactlyTheLocalesThatTheImageGenerates()
+    {
+        // Every two-letter language, as if each report had content in all of
+        // them: what resolves is then what the service's own list names.
+        var letters = Enumerable.Range('a', 26).Select(c => (char)c).ToArray();
+        var languages = letters.SelectMany(first => letters.Select(second => $"{first}{second}")).ToArray();
+        var served = languages
+            .Select(language => LocaleResolver.Resolve(language, [], languages).Locale?.LcAll)
+            .OfType<string>();
+
+        Assert.That(served, Is.EquivalentTo(GeneratedLocales()));
+    }
+
+    /// <summary>
+    /// The locales that the Dockerfile's one <c>locale-gen</c> command names, up to
+    /// the end of the command. No parser for a Dockerfile is at hand, so this reads
+    /// the command's own line and those it continues on.
+    /// </summary>
+    static string[] GeneratedLocales()
+    {
+        var lines = File.ReadAllLines(DockerfilePath());
+        var commands = lines.Index().Where(line => line.Item.TrimStart().StartsWith("locale-gen ")).ToArray();
+        Assert.That(commands, Has.Length.EqualTo(1), "this check reads the Dockerfile's one locale-gen command");
+
+        var command = new List<string>();
+        foreach (var line in lines.Skip(commands[0].Index))
+        {
+            command.Add(line.TrimEnd().TrimEnd('\\'));
+            if (!line.TrimEnd().EndsWith('\\')) break;
+        }
+
+        return string.Join(' ', command).Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
+    }
+
+    static string DockerfilePath()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "NeoIPC-Reporting.sln")))
+                return Path.Combine(dir.FullName, "src", "NeoIPC.Reporting", "Dockerfile");
+        }
+
+        throw new InvalidOperationException(
+            $"NeoIPC-Reporting.sln was not found above {AppContext.BaseDirectory}; this check reads the Dockerfile of a checkout.");
     }
 }

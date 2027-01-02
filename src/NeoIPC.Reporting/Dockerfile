@@ -18,12 +18,16 @@
 #     every file it holds, so a bump changes only that ARG.
 #   * TINYTEX_TLNET_SNAPSHOT must track TINYTEX_VERSION: the archive day has to fall
 #     inside the window tlmgr accepts for the bundle — see the tinytex-builder stage.
+#     TINYTEX_BABEL_SNAPSHOT is a later day, for babel alone, whose checksum stands in
+#     that stage as well. It goes once a bundle and its archive day bring a babel of
+#     v26.15 or later themselves.
 # ----------------------------------------------------------------------------
 ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:e12b240891f34144edd813a11e86649dca6120165adfb5ad0a29bbde6753a975
 ARG DOTNET_SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:17d5b93701079599eb771cf72f2aaa45a5826d9802f2cfbae565fd2eecf72073
 ARG ALPINE_GIT_IMAGE=alpine/git:v2.54.0@sha256:6f3b5029566da8e90b24945933dcd806be866b64b1e706f51828bf84faccf21b
 ARG TINYTEX_VERSION=2026.09
 ARG TINYTEX_TLNET_SNAPSHOT=2026/08/31
+ARG TINYTEX_BABEL_SNAPSHOT=2026/10/30
 ARG QUARTO_VERSION=1.11.9
 # EB Garamond from the EBGaramond12 repository (github.com/octaviopardo/EBGaramond12, SIL OFL
 # 1.1), a commit of that repository: it has no releases.
@@ -151,7 +155,11 @@ RUN pwsh -NoProfile -File ./scripts/Invoke-Localization.ps1 -Update -NonInteract
 
 # Strip step. Keep what the runtime actually needs:
 #   /toolkit-output/glossary*.yaml         (matches ../../glossary*.yaml reach)
-#   /toolkit-output/reports/<top-level>    (common.yaml, common.<lang>.yaml)
+#   /toolkit-output/reports/*.yaml         (the strings that the reports share:
+#                                           common, common-basics, and
+#                                           translation-notice, each with its
+#                                           <name>.<lang>.yaml; a report stops
+#                                           where one of the three is missing)
 #   /toolkit-output/reports/{VERSION,CHANGELOG.md}   (from which a report can
 #                                           tell the release it comes from)
 #   /toolkit-output/reports/{common,filters,logos}/  (shared sibling dirs)
@@ -168,7 +176,7 @@ RUN set -eu; \
     for f in glossary*.yaml; do \
         if [ -e "$f" ]; then cp "$f" /toolkit-output/; fi; \
     done; \
-    for f in reports/common*.yaml; do \
+    for f in reports/*.yaml; do \
         if [ -e "$f" ]; then cp "$f" /toolkit-output/reports/; fi; \
     done; \
     cp reports/VERSION reports/CHANGELOG.md /toolkit-output/reports/; \
@@ -333,6 +341,7 @@ FROM ${DOTNET_ASPNET_IMAGE} AS tinytex-builder
 ARG DEBIAN_FRONTEND=noninteractive
 ARG TINYTEX_VERSION
 ARG TINYTEX_TLNET_SNAPSHOT
+ARG TINYTEX_BABEL_SNAPSHOT
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
@@ -370,11 +379,13 @@ USER $APP_UID
 # present at build time — the runtime image's minimal Perl (perl-base, no File::Find) cannot run tlmgr, so
 # there is deliberately no render-time auto-install fallback.
 #
-# Two needs of the languages are no dependencies of their babel-* packages in TeX Live, so they are named as well. Every
+# Three needs of the languages are no dependencies of their packages in TeX Live, so they are named as well. Every
 # language beside English needs its hyphen-* package: without the patterns the PDF is written all the same, but Quarto
 # reads babel's message in the log, tries to install the package, and ends the render with an error, as tlmgr cannot
 # run. babel-greek asks for the patterns of ancient Greek as well, which hyphen-ancientgreek has, and stops LuaLaTeX
-# without greek-fontenc.
+# without greek-fontenc. The patterns of hyphen-ukrainian read a file of ruhyphen, without which tlmgr cannot rebuild
+# pdfTeX's formats and ends with an error. Afrikaans has patterns of its own and no babel-* package: babel-dutch
+# supports it.
 #
 # Nor does `tlmgr install` fail when installing a package does, so check-tex-packages.sh, whose comment says why,
 # then walks the requested packages' dependency closure and fails the build on a package missing. The Dockerfile
@@ -384,20 +395,33 @@ USER $APP_UID
 # which `tlmgr install` itself fails. After either, the packages are installed a second time after a pause: tlmgr
 # expands the requested packages' dependencies on every run and installs those that are not there. The second check
 # decides.
+#
+# babel then comes from a later day than the other packages. Up to v26.14 it ends LuaLaTeX with "Undefined control
+# sequence \bbl@afterload" where \DocumentMetadata names a language written in Cyrillic, as it does in every PDF/A
+# of a report in Ukrainian. v26.15 (r80853) has the repair, and no archive day brings it within the window above:
+# texlive.infra passes the bundle's in October 2026, before that version. TINYTEX_BABEL_SNAPSHOT is the earliest day
+# that has it. wget fetches the file, and no ADD, since the archive's server answers BuildKit with a web page.
 COPY --chmod=755 src/NeoIPC.Reporting/check-tex-packages.sh /usr/local/bin/check-tex-packages
 RUN tar xf /tmp/TinyTeX.tar.xz -C $HOME && \
     tlmgr="$HOME/.TinyTeX/bin/x86_64-linux/tlmgr" && \
-    packages='anyfontsize babel babel-english babel-estonian babel-german \
-        babel-greek babel-italian babel-spanish babel-turkish caption \
+    packages='anyfontsize babel babel-dutch babel-english babel-estonian babel-french \
+        babel-german babel-greek babel-italian babel-lithuanian babel-spanish \
+        babel-swedish babel-turkish babel-ukrainian caption \
         colorprofiles colortbl fontawesome5 footnotehyper greek-fontenc \
-        hyphen-ancientgreek hyphen-estonian hyphen-german hyphen-greek hyphen-italian \
-        hyphen-spanish hyphen-turkish koma-script latex-lab \
+        hyphen-afrikaans hyphen-ancientgreek hyphen-dutch hyphen-estonian hyphen-french \
+        hyphen-german hyphen-greek hyphen-italian hyphen-lithuanian hyphen-spanish \
+        hyphen-swedish hyphen-turkish hyphen-ukrainian koma-script latex-lab \
         luamml luatexbase microtype multirow parskip pdfcol pdfmanagement placeins \
-        selnolig tagpdf tcolorbox tikzfill upquote wrapfig \
+        ruhyphen selnolig tagpdf tcolorbox tikzfill upquote wrapfig \
         xurl' && \
     "$tlmgr" option repository https://texlive.info/tlnet-archive/${TINYTEX_TLNET_SNAPSHOT}/tlnet && \
     { { "$tlmgr" install $packages && check-tex-packages "$tlmgr" $packages; } || \
-        { sleep 30 && "$tlmgr" install $packages && check-tex-packages "$tlmgr" $packages; }; }
+        { sleep 30 && "$tlmgr" install $packages && check-tex-packages "$tlmgr" $packages; }; } && \
+    babel=https://texlive.info/tlnet-archive/${TINYTEX_BABEL_SNAPSHOT}/tlnet/archive/babel.tar.xz && \
+    { wget -nv -O /tmp/babel.tar.xz "$babel" || { sleep 30 && wget -nv -O /tmp/babel.tar.xz "$babel"; }; } && \
+    echo "2a26685f5896a409eece8315d1b394893ea64b3002d609ec3767dcec37f9644b  /tmp/babel.tar.xz" | sha256sum -c - && \
+    "$tlmgr" install --file /tmp/babel.tar.xz && \
+    test "$("$tlmgr" info --only-installed --data localrev babel)" = 80853
 
 # ----------------------------------------------------------------------------
 # Stage: Quarto (only the linux-amd64 binaries we need).
@@ -506,7 +530,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get -qq install --no-install-recommends \
         fonts-noto-core \
         locales && \
-    locale-gen de_DE.UTF-8 el_GR.UTF-8 en_GB.UTF-8 es_ES.UTF-8 et_EE.UTF-8 it_IT.UTF-8 tr_TR.UTF-8  # keep in sync with LocaleResolver.DefaultTerritories — an ungenerated locale crashes lualatex/tlmgr
+    # The locales of LocaleResolver.DefaultTerritories, to which a unit test holds this list: an
+    # ungenerated one crashes lualatex and tlmgr.
+    locale-gen \
+        af_ZA.UTF-8 de_DE.UTF-8 el_GR.UTF-8 en_GB.UTF-8 es_ES.UTF-8 et_EE.UTF-8 fr_FR.UTF-8 \
+        it_IT.UTF-8 lt_LT.UTF-8 nl_NL.UTF-8 sv_SE.UTF-8 tr_TR.UTF-8 uk_UA.UTF-8
 
 COPY --from=ebgaramond-downloader /ebgaramond/ /usr/share/fonts/opentype/ebgaramond/
 COPY --from=notosans-downloader /notosans/ /usr/share/fonts/opentype/notosans/
@@ -637,7 +665,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 #   /toolkit/                 (toolkit root — read-only, owned by root)
 #     glossary*.yaml
 #     reports/
-#       common*.yaml
+#       *.yaml                       (the strings that the reports share)
 #       VERSION, CHANGELOG.md        (the reports' release)
 #       common/, filters/, logos/    (shared sibling dirs)
 #       <Report>/                    (one dir per report)
